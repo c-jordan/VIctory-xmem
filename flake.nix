@@ -58,9 +58,24 @@
     # in a checkout with no run.conf yet, it first asks where the game dump is
     # and writes GAME= to run.conf. Nix evaluation cannot read a terminal, so
     # this is a shell script, run each time the environment starts.
-    shell = pkgs.writeShellApplication {
+    #
+    # writeShellApplication would do, but its bash is built without readline,
+    # so `read -e` gets no tab completion: the same thing on bashInteractive,
+    # with its strict mode and its checks.
+    shell = pkgs.writeTextFile {
       name = "victory-shell";
+      executable = true;
+      destination = "/bin/victory-shell";
+      checkPhase = ''
+        ${pkgs.stdenv.shellDryRun} "$target"
+        ${pkgs.shellcheck}/bin/shellcheck "$target"
+      '';
       text = ''
+        #!${pkgs.bashInteractive}/bin/bash
+        set -o errexit
+        set -o nounset
+        set -o pipefail
+
         ask_for_dump() {
           # The checkout this was started in (or below).
           local root=$PWD
