@@ -19,6 +19,7 @@
     llvm = pkgs.llvmPackages;
     mingw = pkgs.pkgsCross.mingwW64.buildPackages;
     mcfgthreads = pkgs.pkgsCross.mingwW64.windows.mcfgthreads;
+    winpthreads = pkgs.pkgsCross.mingwW64.windows.pthreads;
     # vkd3d's IDL compiler, without the rest of Wine: a wine on PATH would
     # be picked up by env.sh and setup.sh in place of a real one.
     widl = pkgs.writeShellScriptBin "widl" ''
@@ -126,13 +127,14 @@
       # Headers and .pc files for the build.
       extraOutputsToInstall = ["dev"];
 
-      # nixpkgs' MinGW gcc uses mcfgthread for C++ threads; outside a nixpkgs
-      # cross build nothing tells the compiler wrapper where it is. The static
-      # library is linked in, so the DLLs built need no extra DLL at run time.
+      # nixpkgs' MinGW gcc uses mcfgthread for C++ threads, and vkd3d-proton
+      # links -lpthread (winpthreads); outside a nixpkgs cross build nothing
+      # tells the compiler wrapper where either is. Both are linked statically,
+      # so the DLLs built need no extra DLL at run time.
       profile = ''
         export PKG_CONFIG_PATH=/usr/lib/pkgconfig:/usr/share/pkgconfig
         export NIX_CFLAGS_COMPILE_x86_64_w64_mingw32="-isystem ${mcfgthreads.dev}/include"
-        export NIX_LDFLAGS_x86_64_w64_mingw32="-L${mcfgthreads}/lib"
+        export NIX_LDFLAGS_x86_64_w64_mingw32="-L${mcfgthreads}/lib -L${winpthreads}/lib"
       '';
 
       # systemd-run --scope hands systemd its own pid: keep the host's pid
