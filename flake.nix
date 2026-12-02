@@ -53,73 +53,6 @@
       exec ${pkgs.wine64Packages.minimal}/bin/widl "$@"
     '';
 
-    # What the environment runs. With a command (nix run . -- ./setup.sh) it
-    # just runs it. As an interactive shell (nix develop, or nix run . alone)
-    # in a checkout with no run.conf yet, it first asks where the game dump is
-    # and writes GAME= to run.conf. Nix evaluation cannot read a terminal, so
-    # this is a shell script, run each time the environment starts.
-    #
-    # writeShellApplication would do, but its bash is built without readline,
-    # so `read -e` gets no tab completion: the same thing on bashInteractive,
-    # with its strict mode and its checks.
-    shell = pkgs.writeTextFile {
-      name = "victory-shell";
-      executable = true;
-      destination = "/bin/victory-shell";
-      checkPhase = ''
-        ${pkgs.stdenv.shellDryRun} "$target"
-        ${pkgs.shellcheck}/bin/shellcheck "$target"
-      '';
-      text = ''
-        #!${pkgs.bashInteractive}/bin/bash
-        set -o errexit
-        set -o nounset
-        set -o pipefail
-
-        ask_for_dump() {
-          # The checkout this was started in (or below).
-          local root=$PWD
-          until [ -f "$root/.victory-root" ]; do
-            [ "$root" = / ] && return 0
-            root=$(dirname "$root")
-          done
-          [ -e "$root/run.conf" ] && return 0
-
-          echo "victory: no run.conf yet. Where is your game dump?"
-          echo "  (the folder with game_scarlett_master.exe; leave empty to skip)"
-          local dir
-          while true; do
-            read -r -e -p "dump> " dir || { echo; return 0; }
-            [ -z "$dir" ] && { echo "victory: skipped; write GAME=/path/to/dump in $root/run.conf later"; return 0; }
-            # read does not expand ~; these patterns match the literal one typed
-            # shellcheck disable=SC2088
-            case $dir in "~") dir=$HOME ;; "~/"*) dir=$HOME/''${dir#"~/"} ;; esac
-            if [ ! -d "$dir" ]; then
-              echo "victory: $dir is not a folder"
-              continue
-            fi
-            dir=$(cd "$dir" && pwd -P)
-            if [ ! -f "$dir/game_scarlett_master.exe" ]; then
-              local yn
-              read -r -p "victory: $dir has no game_scarlett_master.exe. Use it anyway? [y/N] " yn || yn=
-              case $yn in [yY]*) ;; *) continue ;; esac
-            fi
-            break
-          done
-          # run.conf is read by bash (env.sh): quote it as bash would.
-          printf 'GAME=%q\n' "$dir" > "$root/run.conf"
-          echo "victory: wrote $root/run.conf"
-        }
-
-        if [ "$#" -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then
-          ask_for_dump
-          # The profile's prompt does not survive this non-interactive shell.
-          export PS1='victory-env-fhsenv:\u@\h:\w\$ '
-        fi
-        exec bash "$@"
-      '';
-    };
-
     env = pkgs.buildFHSEnv {
       name = "victory-env";
 
@@ -236,12 +169,12 @@
       # namespace so that pid means what systemd thinks it does.
       unsharePid = false;
 
-      runScript = "${shell}/bin/victory-shell";
+      runScript = "bash";
     };
   in {
     packages.${system}.default = env;
-    # env.env would start the sandbox without runScript (so without the
-    # run.conf prompt). Start it the way `nix run .` does instead, minus what
+    # env.env would start the sandbox through a generic init rather than the
+    # environment's own. Start it the way `nix run .` does instead, minus what
     # nix develop exports for building derivations: NIX_LDFLAGS alone would
     # add a bogus -rpath to every link made inside.
     devShells.${system}.default = pkgs.mkShellNoCC {

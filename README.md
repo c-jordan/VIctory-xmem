@@ -40,8 +40,7 @@ The full tool and `pkg-config` lists are in [docs/BUILD.md](docs/BUILD.md).
 
 On NixOS, run everything inside the environment `flake.nix` provides: a
 normal Linux file layout with the build tools and the libraries Proton's wine
-loads. Either `nix develop` and then the commands above (the first time, it
-asks where your dump is and writes `run.conf` for you), or one at a time:
+loads. Either `nix develop` and then the commands above, or one at a time:
 
 ```sh
 nix run . -- ./setup.sh
