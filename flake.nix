@@ -19,6 +19,11 @@
     llvm = pkgs.llvmPackages;
     mingw = pkgs.pkgsCross.mingwW64.buildPackages;
     mcfgthreads = pkgs.pkgsCross.mingwW64.windows.mcfgthreads;
+    # vkd3d's IDL compiler, without the rest of Wine: a wine on PATH would
+    # be picked up by env.sh and setup.sh in place of a real one.
+    widl = pkgs.writeShellScriptBin "widl" ''
+      exec ${pkgs.wine64Packages.minimal}/bin/widl "$@"
+    '';
 
     env = pkgs.buildFHSEnv {
       name = "victory-env";
@@ -75,8 +80,7 @@
           # vkd3d-proton is built with MinGW.
           mingw.gcc # x86_64-w64-mingw32-gcc/g++
           mingw.binutils # x86_64-w64-mingw32-strip
-          # widl (vkd3d's IDL compiler) ships with Wine.
-          pkgs.wine64Packages.minimal
+          widl
         ];
 
       # 64- and 32-bit: what Proton's wine and the game load at run time.

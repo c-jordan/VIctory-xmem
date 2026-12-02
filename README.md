@@ -47,6 +47,11 @@ nix run . -- ./setup.sh
 nix run . -- ./run.sh play
 ```
 
+This needs flakes (on a fresh install, add
+`--extra-experimental-features 'nix-command flakes'` after `nix`) and
+unprivileged user namespaces, which NixOS allows unless a hardened profile
+turned them off.
+
 Proton installed through `programs.steam.extraCompatPackages` lives in the
 Nix store, where `env.sh` does not look: point at it, or at one in
 `~/.local/share/Steam/compatibilitytools.d`, with `PROTON=` in `run.conf`.
