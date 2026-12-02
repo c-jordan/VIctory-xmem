@@ -36,6 +36,21 @@ The full tool and `pkg-config` lists are in [docs/BUILD.md](docs/BUILD.md).
 `wine` is required when Proton is not used. Proton is auto-detected unless
 `USE_SYSTEM_WINE=1`; `PROTON=` overrides the detection.
 
+### NixOS
+
+On NixOS, run everything inside the environment `flake.nix` provides: a
+normal Linux file layout with the build tools and the libraries Proton's wine
+loads. Either `nix develop` and then the commands above, or one at a time:
+
+```sh
+nix run . -- ./setup.sh
+nix run . -- ./run.sh play
+```
+
+Proton installed through `programs.steam.extraCompatPackages` lives in the
+Nix store, where `env.sh` does not look: point at it, or at one in
+`~/.local/share/Steam/compatibilitytools.d`, with `PROTON=` in `run.conf`.
+
 ## Build and update
 
 `setup.sh` fetches and builds Mesa, vkd3d-proton, a patched Wine server (unless

@@ -1,0 +1,144 @@
+{
+  description = "VIctory on NixOS: an FHS environment with the build toolchain and the libraries Proton's Wine loads";
+
+  # Usage:
+  #   nix develop                       # enter the environment, then ./setup.sh, ./run.sh play, ...
+  #   nix run . -- ./run.sh play        # or run one command inside it
+  #
+  # Why an FHS environment rather than a plain dev shell:
+  # - the scripts use #!/bin/bash and call each other directly;
+  # - run.sh starts Proton's prebuilt wine, which expects a normal distro
+  #   (/lib64/ld-linux-x86-64.so.2 and X11/Vulkan/audio libraries in /usr/lib);
+  # - setup.sh builds Mesa and wineserver, which find their dependencies with pkg-config.
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+  outputs = {nixpkgs, ...}: let
+    system = "x86_64-linux";
+    pkgs = nixpkgs.legacyPackages.${system};
+    llvm = pkgs.llvmPackages;
+    mingw = pkgs.pkgsCross.mingwW64.buildPackages;
+    mcfgthreads = pkgs.pkgsCross.mingwW64.windows.mcfgthreads;
+
+    env = pkgs.buildFHSEnv {
+      name = "victory-env";
+
+      # 64-bit only: tools and build dependencies.
+      targetPkgs = p:
+        (with p; [
+          # setup.sh's checklist
+          bashInteractive
+          git
+          curl
+          unzip
+          gnutar
+          xz
+          python3
+          pkg-config
+          ninja
+          glslang
+          gnumake
+          flex
+          bison
+          util-linux # unshare, mount
+          systemd # systemd-run
+          rustup # honours rust-toolchain.toml (1.98.1 + the msvc target)
+          gcc # host C compiler: Mesa, wineserver, cargo build scripts
+
+          # Mesa (RADV only, no LLVM) headers and pkg-config files
+          libdrm
+          wayland
+          wayland-protocols
+          wayland-scanner
+          libxkbcommon
+          libdisplay-info
+          zlib
+          zstd
+          expat
+          elfutils
+          libxml2
+          xorgproto
+          libxshmfence
+          libxxf86vm
+
+          # run.sh helpers
+          gawk
+          procps
+          pulseaudio # pactl, for MUTE=1
+        ])
+        ++ [
+          # The Windows (msvc) side of the build. Unwrapped clang: the wrapped
+          # one has no clang-cl and would add Linux flags to Windows compiles.
+          llvm.clang-unwrapped # clang-cl
+          llvm.lld # lld-link
+          llvm.llvm # llvm-lib
+          # vkd3d-proton is built with MinGW.
+          mingw.gcc # x86_64-w64-mingw32-gcc/g++
+          mingw.binutils # x86_64-w64-mingw32-strip
+          # widl (vkd3d's IDL compiler) ships with Wine.
+          pkgs.wine64Packages.minimal
+        ];
+
+      # 64- and 32-bit: what Proton's wine and the game load at run time.
+      multiPkgs = p:
+        with p; [
+          vulkan-loader
+          libGL
+          libdrm
+          libx11
+          libxext
+          libxcursor
+          libxi
+          libxrandr
+          libxrender
+          libxfixes
+          libxcomposite
+          libxinerama
+          libxxf86vm
+          libxcb
+          libxkbcommon
+          wayland
+          freetype
+          fontconfig
+          alsa-lib
+          libpulseaudio
+          dbus
+          udev
+          gnutls
+          libusb1 # wineusb
+          zlib
+          # No SDL on purpose. nixpkgs' SDL2 is sdl2-compat over an SDL3 that
+          # links libxkbcommon >= 1.10 outright. env.sh puts Proton's library
+          # folder, with an older libxkbcommon, on LD_LIBRARY_PATH, which
+          # outranks SDL3's own runpath: SDL3 fails to load and sdl2-compat
+          # takes winebus (controllers) down with it. Without SDL, winebus
+          # uses its udev (hidraw/evdev) backend instead.
+        ];
+
+      # Proton's wine is the classic 32+64-bit build (lib/wine/i386-unix), so
+      # the run-time libraries are needed in both widths.
+      multiArch = true;
+
+      # Headers and .pc files for the build.
+      extraOutputsToInstall = ["dev"];
+
+      # nixpkgs' MinGW gcc uses mcfgthread for C++ threads; outside a nixpkgs
+      # cross build nothing tells the compiler wrapper where it is. The static
+      # library is linked in, so the DLLs built need no extra DLL at run time.
+      profile = ''
+        export PKG_CONFIG_PATH=/usr/lib/pkgconfig:/usr/share/pkgconfig
+        export NIX_CFLAGS_COMPILE_x86_64_w64_mingw32="-isystem ${mcfgthreads.dev}/include"
+        export NIX_LDFLAGS_x86_64_w64_mingw32="-L${mcfgthreads}/lib"
+      '';
+
+      # systemd-run --scope hands systemd its own pid: keep the host's pid
+      # namespace so that pid means what systemd thinks it does.
+      unsharePid = false;
+
+      runScript = "bash";
+    };
+  in {
+    packages.${system}.default = env;
+    devShells.${system}.default = env.env;
+  };
+}
