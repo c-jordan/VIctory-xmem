@@ -20,6 +20,33 @@
     mingw = pkgs.pkgsCross.mingwW64.buildPackages;
     mcfgthreads = pkgs.pkgsCross.mingwW64.windows.mcfgthreads;
     winpthreads = pkgs.pkgsCross.mingwW64.windows.pthreads;
+
+    # Proton: one Steam installed if env.sh finds it (~/.local/share/Steam),
+    # else GE-Proton from nixpkgs (BSD-3, binary cache). Without Steam, or
+    # with a Steam that never downloaded a Proton, there is none to find, so
+    # the fallback is fetched only then: its store path is used without
+    # making it a dependency of the environment, which saves 1.6 GB wherever
+    # a Proton is already installed.
+    proton = builtins.unsafeDiscardStringContext pkgs.proton-ge-bin.steamcompattool.outPath;
+    protonDrv = builtins.unsafeDiscardStringContext pkgs.proton-ge-bin.drvPath;
+    protonFallback = ''
+      # Only in the repository root, only if nobody chose a Proton, and only
+      # if env.sh (which reads run.conf) would find none.
+      if [ -z "''${PROTON:-}" ] && [ -f ./env.sh ] && [ -f ./.victory-root ] &&
+         [ -z "$( (source ./env.sh >/dev/null 2>&1; echo "''${PROTON_DIR:-}") )" ]; then
+        if [ ! -d ${proton} ]; then
+          echo "victory-env: no Proton found; fetching GE-Proton from nixpkgs" >&2
+        fi
+        mkdir -p local/nix
+        # The GC root in local/ keeps it from being garbage-collected.
+        if nix-store --realise ${proton} --add-root local/nix/ge-proton >/dev/null 2>&1 ||
+           nix-store --realise ${protonDrv} --add-root local/nix/ge-proton >/dev/null 2>&1; then
+          export PROTON=${proton}
+        else
+          echo "victory-env: could not fetch GE-Proton; set PROTON= in run.conf" >&2
+        fi
+      fi
+    '';
     # vkd3d's IDL compiler, without the rest of Wine: a wine on PATH would
     # be picked up by env.sh and setup.sh in place of a real one.
     widl = pkgs.writeShellScriptBin "widl" ''
@@ -133,6 +160,7 @@
       # so the DLLs built need no extra DLL at run time.
       profile = ''
         export PKG_CONFIG_PATH=/usr/lib/pkgconfig:/usr/share/pkgconfig
+        ${protonFallback}
         export NIX_CFLAGS_COMPILE_x86_64_w64_mingw32="-isystem ${mcfgthreads.dev}/include"
         export NIX_LDFLAGS_x86_64_w64_mingw32="-L${mcfgthreads}/lib -L${winpthreads}/lib"
       '';

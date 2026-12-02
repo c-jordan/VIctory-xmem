@@ -52,9 +52,12 @@ This needs flakes (on a fresh install, add
 unprivileged user namespaces, which NixOS allows unless a hardened profile
 turned them off.
 
-Proton installed through `programs.steam.extraCompatPackages` lives in the
-Nix store, where `env.sh` does not look: point at it, or at one in
-`~/.local/share/Steam/compatibilitytools.d`, with `PROTON=` in `run.conf`.
+Steam is not needed. If Steam has installed a Proton, `env.sh` takes the
+first of GE-Proton in `~/.local/share/Steam/compatibilitytools.d`,
+Proton - Experimental, or another Proton Steam downloaded. Others
+(Proton-CachyOS, or one installed through `programs.steam.extraCompatPackages`,
+which lives in the Nix store) need `PROTON=` in `run.conf`. If there is none,
+the environment fetches GE-Proton from nixpkgs into the Nix store and uses that.
 
 ## Build and update
 
