@@ -28,6 +28,49 @@ separate private repository.
 - With `VICTORY_WARM=0`, the game opens at once and builds pipelines at first
   use: missing geometry and stutter at first, improving as the cache fills.
 
+### On NixOS
+
+The scripts expect a conventional Linux system (`/bin/bash`, libraries in
+`/usr/lib`), which NixOS does not have. `flake.nix` provides one: a sandboxed
+shell with the build tools and the libraries Proton needs. Run `setup.sh` and
+`run.sh` inside it, either by opening the shell and running them there:
+
+```sh
+nix develop
+./setup.sh
+./run.sh shaders
+./run.sh play
+```
+
+or by running each command in it directly:
+
+```sh
+nix run . -- ./setup.sh
+nix run . -- ./run.sh shaders
+nix run . -- ./run.sh play
+```
+
+Requirements:
+
+- Flakes enabled. If they are not, add
+  `--extra-experimental-features 'nix-command flakes'` after `nix` in the
+  commands above.
+- Unprivileged user namespaces. NixOS allows them by default; only a hardened
+  profile turns them off.
+
+Steam is not required. Proton is chosen in this order:
+
+1. `PROTON=/path/to/proton` in `run.conf`, if set.
+2. A Proton that Steam installed under `~/.local/share/Steam`: the first
+   `compatibilitytools.d/GE-Proton*` in alphabetical order, then
+   `Proton - Experimental`, then any other `steamapps/common/Proton*`.
+3. Otherwise, GE-Proton from nixpkgs, downloaded into the Nix store the first
+   time a shell starts without a Proton.
+
+A Proton anywhere else, such as Proton-CachyOS or one installed with
+`programs.steam.extraCompatPackages` (which lives in the Nix store), is only
+used if `PROTON=` points to it.
+
 ## Requirements
 
 Linux and an AMD GPU. `setup.sh` names missing tools and Mesas dependencies.
@@ -35,29 +78,6 @@ The full tool and `pkg-config` lists are in [docs/BUILD.md](docs/BUILD.md).
 
 `wine` is required when Proton is not used. Proton is auto-detected unless
 `USE_SYSTEM_WINE=1`; `PROTON=` overrides the detection.
-
-### NixOS
-
-On NixOS, run everything inside the environment `flake.nix` provides: a
-normal Linux file layout with the build tools and the libraries Proton's wine
-loads. Either `nix develop` and then the commands above, or one at a time:
-
-```sh
-nix run . -- ./setup.sh
-nix run . -- ./run.sh play
-```
-
-This needs flakes (on a fresh install, add
-`--extra-experimental-features 'nix-command flakes'` after `nix`) and
-unprivileged user namespaces, which NixOS allows unless a hardened profile
-turned them off.
-
-Steam is not needed. If Steam has installed a Proton, `env.sh` takes the
-first of GE-Proton in `~/.local/share/Steam/compatibilitytools.d`,
-Proton - Experimental, or another Proton Steam downloaded. Others
-(Proton-CachyOS, or one installed through `programs.steam.extraCompatPackages`,
-which lives in the Nix store) need `PROTON=` in `run.conf`. If there is none,
-the environment fetches GE-Proton from nixpkgs into the Nix store and uses that.
 
 ## Build and update
 
