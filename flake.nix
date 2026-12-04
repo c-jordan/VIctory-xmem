@@ -98,6 +98,7 @@
           gawk
           procps
           pulseaudio # pactl, for MUTE=1
+          pciutils # lspci, for the benchmark report
         ])
         ++ [
           # The Windows (msvc) side of the build. Unwrapped clang: the wrapped
